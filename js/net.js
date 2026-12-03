@@ -4,13 +4,16 @@
 const PEER_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const PREFIX = 'snowball-showdown-v1-';
 
+// Errors carry a translation key; the UI turns them into text.
+function codeErr(code, vars = {}) { return Object.assign(new Error(code), { code, vars }); }
+
 function loadPeerLib() {
   if (window.Peer) return Promise.resolve();
   return new Promise((res, rej) => {
     const s = document.createElement('script');
     s.src = PEER_URL;
     s.onload = res;
-    s.onerror = () => rej(new Error('Could not load the network library. Check your connection.'));
+    s.onerror = () => rej(codeErr('errLib'));
     document.head.appendChild(s);
   });
 }
@@ -72,9 +75,9 @@ async function peerJoin(code) {
       if (e.type === 'peer-unavailable' && Date.now() < deadline) { setTimeout(attempt, 2000); return; }
       done = true;
       peer.destroy();
-      rej(new Error(e.type === 'peer-unavailable' ? 'Game not found. Ask the host to keep the game open.' : 'Connection failed (' + e.type + ').'));
+      rej(e.type === 'peer-unavailable' ? codeErr('errNotFound') : codeErr('errConn', { type: e.type }));
     });
-    setTimeout(() => { if (!done) { done = true; peer.destroy(); rej(new Error('Could not reach the game. Try again.')); } }, 30000);
+    setTimeout(() => { if (!done) { done = true; peer.destroy(); rej(codeErr('errReach')); } }, 30000);
   });
 }
 
@@ -108,7 +111,7 @@ function localJoin(code) {
       else if (data.k === 'bye') c?.emitClose();
     };
     ch.postMessage({ k: 'hello', from: me, to: 'host' });
-    setTimeout(() => { if (!c) rej(new Error('Game not found.')); }, 3000);
+    setTimeout(() => { if (!c) rej(codeErr('errNotFound')); }, 3000);
   });
 }
 

@@ -2,6 +2,8 @@ import { createHost, joinGame } from './net.js';
 import { Server, COLORS, MIN_PLAYERS, MAX_PLAYERS, DEFAULT_PLAYERS, TURN_SECS } from './server.js';
 import { MAX_OFF } from './physics.js';
 import { World } from './scene.js';
+import { t, setLang, applyStatic } from './i18n.js';
+const tr = t; // alias for places where `t` is a local variable
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -32,6 +34,7 @@ function toast(msg, ms = 2200) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove('show'), ms);
 }
+function errText(e) { return e && e.code ? t(e.code, e.vars || e) : (e && e.message) || String(e); }
 function fail(msg) {
   S.phase = 'home';
   $('#home-error').textContent = msg;
@@ -55,7 +58,7 @@ if (ROOM) {
 }
 function getName() {
   const n = nameInput.value.trim().slice(0, 14);
-  if (!n) { nameInput.focus(); $('#home-error').textContent = 'Type your name first.'; return null; }
+  if (!n) { nameInput.focus(); $('#home-error').textContent = t('nameFirst'); return null; }
   localStorage.setItem('sb-name', n);
   $('#home-error').textContent = '';
   return n;
@@ -63,25 +66,25 @@ function getName() {
 
 $('#btn-create').onclick = async () => {
   const name = getName(); if (!name) return;
-  setBusy(true, 'Creating game…');
+  setBusy(true, t('creating'));
   try {
     let net = null, code = '';
     for (let i = 0; i < 4 && !net; i++) {
       code = makeCode();
       try { net = await createHost(code, LOCAL); } catch (e) { if (!e.taken) throw e; }
     }
-    if (!net) throw new Error('Could not create a game. Try again.');
+    if (!net) throw Object.assign(new Error('errCreate'), { code: 'errCreate' });
     S.isHost = true; S.code = code; S.hostId = myId;
     S.server = new Server(net, myId, onMessage);
     history.replaceState(null, '', buildLink(code, false));
     send({ t: 'join', id: myId, name });
     setBusy(false);
-  } catch (e) { fail(e.message || String(e)); }
+  } catch (e) { fail(errText(e)); }
 };
 
 $('#btn-join').onclick = async () => {
   const name = getName(); if (!name) return;
-  setBusy(true, 'Joining game ' + ROOM + '…');
+  setBusy(true, t('joining', { code: ROOM }));
   try {
     const conn = await joinGame(ROOM, LOCAL);
     S.conn = conn; S.code = ROOM; S.lastHostMsg = Date.now();
@@ -89,15 +92,15 @@ $('#btn-join').onclick = async () => {
     conn.onClose(() => hostLost());
     send({ t: 'join', id: myId, name });
     setBusy(false);
-  } catch (e) { fail(e.message || String(e)); }
+  } catch (e) { fail(errText(e)); }
 };
 
 function hostLost() {
   if (S.phase === 'home' || S.phase === 'lost') return;
   S.phase = 'lost';
   $('#hud').classList.add('hidden');
-  $('#over-title').textContent = 'Connection lost';
-  $('#over-sub').textContent = 'The host left or the connection dropped.';
+  $('#over-title').textContent = t('lost');
+  $('#over-sub').textContent = t('lostSub');
   $('#btn-again').classList.add('hidden');
   $('#btn-home').classList.remove('hidden');
   show('over');
@@ -139,10 +142,10 @@ function renderLobby() {
     const li = document.createElement('li');
     if (p) {
       const sw = document.createElement('span'); sw.className = 'shirt'; sw.style.background = p.color;
-      const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? ' (you)' : '');
+      const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? t('youTag') : '');
       li.append(sw, nm);
-      if (p.id === S.hostId) { const h = document.createElement('em'); h.textContent = 'host'; li.append(h); }
-    } else { li.className = 'empty'; li.textContent = 'Waiting for player…'; }
+      if (p.id === S.hostId) { const h = document.createElement('em'); h.textContent = t('host'); li.append(h); }
+    } else { li.className = 'empty'; li.textContent = t('waitingPlayer'); }
     list.append(li);
   }
   const me = S.players.find(p => p.id === myId);
@@ -161,8 +164,8 @@ function renderLobby() {
   }
   const n = S.players.length;
   $('#lobby-status').textContent = S.phase === 'countdown'
-    ? 'Starting…'
-    : `${n}/${S.maxPlayers} players joined — the game starts automatically when ${S.maxPlayers} have joined.`;
+    ? t('starting')
+    : t('joinedStatus', { n, max: S.maxPlayers });
 
   // Player count: host picks 2–6, others just see it
   const picker = $('#size-picker');
@@ -179,24 +182,24 @@ function renderLobby() {
     }
   }
   $('#size-info').textContent = S.isHost
-    ? (n > MIN_PLAYERS ? `Can't go below ${n} — that many have already joined.` : 'Choose how many players this game is for.')
-    : `This game is for ${S.maxPlayers} players.`;
+    ? (n > MIN_PLAYERS ? t('sizeMin', { n }) : t('sizeChoose'))
+    : t('sizeGuest', { n: S.maxPlayers });
 }
 
-const inviteText = () => `Snowball fight! ❄️ Join my game (code ${S.code}): ${buildLink(S.code)}`;
+const inviteText = () => `${t('inviteText', { code: S.code })}: ${buildLink(S.code)}`;
 $('#btn-whatsapp').onclick = () => {
   window.open('https://wa.me/?text=' + encodeURIComponent(inviteText()), '_blank');
 };
 $('#btn-share').onclick = async () => {
   const url = buildLink(S.code);
   if (navigator.share) {
-    try { await navigator.share({ title: 'Snowball Showdown', text: `Snowball fight! ❄️ Join my game (code ${S.code})`, url }); } catch (e) { /* cancelled */ }
+    try { await navigator.share({ title: 'Snowball Showdown', text: t('inviteText', { code: S.code }), url }); } catch (e) { /* cancelled */ }
   } else copyLink();
 };
 $('#btn-copy').onclick = copyLink;
 async function copyLink() {
-  try { await navigator.clipboard.writeText(buildLink(S.code)); toast('Link copied'); }
-  catch (e) { prompt('Copy this link:', buildLink(S.code)); }
+  try { await navigator.clipboard.writeText(buildLink(S.code)); toast(t('copied')); }
+  catch (e) { prompt(t('copyPrompt'), buildLink(S.code)); }
 }
 
 // ---------- messages from the host ----------
@@ -204,7 +207,7 @@ function onMessage(m) {
   if (!m || typeof m !== 'object') return;
   switch (m.t) {
     case 'ping': if (!S.isHost) send({ t: 'pong' }); break;
-    case 'error': if (!S.isHost) S.conn?.close(); fail(m.msg); break;
+    case 'error': if (!S.isHost) S.conn?.close(); fail(errText(m)); break;
     case 'lobby':
       S.players = m.players; S.hostId = m.hostId; S.maxPlayers = m.maxPlayers || DEFAULT_PLAYERS;
       if (S.phase !== 'lobby' && S.phase !== 'countdown') {
@@ -220,7 +223,7 @@ function onMessage(m) {
     case 'cancel':
       $('#countdown').classList.add('hidden');
       clearInterval(runCountdown.t);
-      toast(`A player left — waiting for ${S.maxPlayers} again`);
+      toast(t('playerLeft', { n: S.maxPlayers }));
       break;
     case 'start': startGame(m.players); break;
     case 'sync':
@@ -239,7 +242,7 @@ function onMessage(m) {
     case 'throw': onThrow(m); break;
     case 'skip': {
       const p = S.players.find(x => x.id === m.id);
-      toast(m.reason === 'left' ? `${p?.name || 'Player'} disconnected — turn skipped` : `${p?.name || 'Player'} ran out of time`);
+      toast(t(m.reason === 'left' ? 'skipLeft' : 'skipTime', { name: p?.name || t('player') }));
       endTurnUI();
       break;
     }
@@ -256,7 +259,7 @@ function runCountdown(secs) {
   clearInterval(runCountdown.t);
   runCountdown.t = setInterval(() => {
     n--;
-    if (n <= 0) { clearInterval(runCountdown.t); el.textContent = 'Go!'; setTimeout(() => el.classList.add('hidden'), 600); }
+    if (n <= 0) { clearInterval(runCountdown.t); el.textContent = t('go'); setTimeout(() => el.classList.add('hidden'), 600); }
     else el.textContent = n;
   }, 1000);
 }
@@ -273,7 +276,7 @@ function startGame(players) {
   S.turn = null;
   show('none');
   $('#hud').classList.remove('hidden');
-  $('#turn-text').textContent = 'Get ready!';
+  $('#turn-text').textContent = t('getReady');
   $('#wind').classList.add('hidden');
   $('#timer-fill').style.width = '0%';
   ensureWorld().setPlayers(players, myId);
@@ -290,13 +293,13 @@ function onTurn(m) {
   world.setAim(m.playerId, 0, 0, false);
   $('#turn-text').innerHTML = '';
   const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p?.color || '#fff';
-  const txt = document.createElement('span'); txt.textContent = mine ? 'Your turn! Pull down and release' : `${p?.name || 'Player'} is aiming…`;
+  const txt = document.createElement('span'); txt.textContent = mine ? t('yourTurn') : t('aiming', { name: p?.name || t('player') });
   $('#turn-text').append(dot, txt);
   $('#hud').classList.toggle('my-turn', mine);
   $('#hint').classList.toggle('hidden', !mine);
   const w = m.wind, strength = Math.hypot(w.x, w.z);
   $('#wind').classList.remove('hidden');
-  $('#wind-label').textContent = strength < 0.6 ? 'Calm' : strength < 1.6 ? 'Light wind' : strength < 2.4 ? 'Windy' : 'Strong wind';
+  $('#wind-label').textContent = t(strength < 0.6 ? 'calm' : strength < 1.6 ? 'light' : strength < 2.4 ? 'windy' : 'strong');
   $('#wind-arrow').style.opacity = strength < 0.3 ? 0.25 : 1;
   $('#wind-arrow').style.setProperty('--len', (0.6 + strength / 3 * 0.6).toFixed(2));
   if (navigator.vibrate && mine) navigator.vibrate(80);
@@ -314,7 +317,7 @@ function onThrow(m) {
   S.throwing = true;
   S.players = m.players;            // game state updates right away; visuals follow at impact
   const thrower = S.players.find(p => p.id === m.id);
-  $('#turn-text').textContent = `${thrower?.name || 'Player'} throws!`;
+  $('#turn-text').textContent = t('throws', { name: thrower?.name || t('player') });
   world.setAim(m.id, m.off, m.power, false);
   setTimeout(() => {
     world.playThrow(m.id, m.path, m.hit, m.kind, () => {
@@ -322,10 +325,9 @@ function onThrow(m) {
       if (m.hit) {
         const t = m.players.find(p => p.id === m.hit);
         const me = t.id === myId;
-        const who = me ? 'You' : t.name;
-        toast(!t.alive ? `💥 ${who} ${me ? 'are' : 'is'} OUT!` : `💥 ${who} ${me ? 'were' : 'was'} hit!`);
+        toast(tr(!t.alive ? (me ? 'youOut' : 'otherOut') : (me ? 'youHit' : 'otherHit'), { name: t.name }));
         if (t.id === myId && navigator.vibrate) navigator.vibrate([60, 40, 120]);
-      } else toast(m.kind === 'obstacle' ? 'Blocked by snow!' : 'Missed!', 1500);
+      } else toast(tr(m.kind === 'obstacle' ? 'blocked' : 'missed'), 1500);
     });
   }, 180);
 }
@@ -338,8 +340,8 @@ function showOver(winnerId) {
     if (S.phase !== 'over') return;
     $('#hud').classList.add('hidden');
     world?.overview();
-    $('#over-title').textContent = w ? (w.id === myId ? '🏆 You win!' : `🏆 ${w.name} wins!`) : 'Game over';
-    $('#over-sub').textContent = w ? 'Last one standing in the snowball fight.' : '';
+    $('#over-title').textContent = w ? (w.id === myId ? t('youWin') : t('wins', { name: w.name })) : t('gameOver');
+    $('#over-sub').textContent = w ? t('winSub') : '';
     $('#btn-again').classList.toggle('hidden', !S.isHost);
     $('#btn-home').classList.add('hidden');
     $('#over-wait').classList.toggle('hidden', S.isHost);
@@ -427,7 +429,7 @@ function onChat(m) {
   const line = document.createElement('div');
   line.className = 'chat-line';
   const who = document.createElement('b');
-  who.textContent = (p ? (p.id === myId ? 'You' : p.name) : 'Player') + ':';
+  who.textContent = (p ? (p.id === myId ? t('you') : p.name) : t('player')) + ':';
   who.style.color = p?.color || '#fff';
   line.append(who, document.createTextNode(m.text));
   const feed = $('#chat-feed');
@@ -465,6 +467,10 @@ canvas.addEventListener('pointerdown', () => { if (!$('#chat-panel').classList.c
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+
+// ---------- language ----------
+document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => { setLang(b.dataset.lang); $('#home-error').textContent = ''; }; });
+applyStatic();
 
 show('home');
 if (ROOM) $('#btn-join').focus();

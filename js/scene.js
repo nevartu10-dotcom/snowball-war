@@ -1,6 +1,7 @@
 // 3D world: low-poly winter arena, characters, snowball flight, camera.
 import * as THREE from 'three';
 import { seat, aimDir, obstacles, preview, MAX_HITS } from './physics.js';
+import { t } from './i18n.js';
 
 export class World {
   constructor(canvas, tagLayer) {
@@ -175,7 +176,7 @@ export class World {
       c.tag = document.createElement('div');
       c.tag.className = 'tag';
       this.tagLayer.appendChild(c.tag);
-      c.name = p.name + (p.id === myId ? ' (you)' : '');
+      c.name = p.name + (p.id === myId ? t('youTag') : '');
       this.scene.add(c.group);
       this.chars.set(p.id, c);
       this.updatePlayer(p);
@@ -231,7 +232,8 @@ export class World {
     nm.style.borderColor = p.color;
     const hp = document.createElement('div');
     hp.className = 'tag-hp';
-    hp.textContent = p.alive ? '❤'.repeat(lives) + '♡'.repeat(MAX_HITS - lives) : 'OUT';
+    hp.textContent = p.alive ? '❤'.repeat(lives) + '♡'.repeat(MAX_HITS - lives) : t('out');
+    nm.dataset.away = t('away');
     c.tag.append(c.bubble || (c.bubble = Object.assign(document.createElement('div'), { className: 'bubble hidden' })), nm, hp);
     c.tag.classList.toggle('away', !p.connected);
     if (!p.alive && !c.out) { c.out = true; }

@@ -115,16 +115,16 @@ export class Server {
       } else this.broadcastLobby();
       return;
     }
-    if (this.players.length >= this.maxPlayers) return this.reject(pid, `This game is full (${this.maxPlayers} players).`);
-    if (this.phase !== 'lobby') return this.reject(pid, 'This game has already started.');
+    if (this.players.length >= this.maxPlayers) return this.reject(pid, { code: 'errFull', n: this.maxPlayers });
+    if (this.phase !== 'lobby') return this.reject(pid, { code: 'errStarted' });
     const color = COLORS.find(c => !this.players.some(p => p.color === c));
     this.players.push({ id: pid, name, color, slot: -1, hits: 0, alive: true, connected: true });
     this.broadcastLobby();
     if (this.players.length === this.maxPlayers) this.startCountdown();
   }
 
-  reject(pid, msg) {
-    this.sendTo(pid, { t: 'error', msg });
+  reject(pid, err) {
+    this.sendTo(pid, { t: 'error', ...err });
     const c = this.conns.get(pid);
     this.conns.delete(pid);
     setTimeout(() => c?.close(), 500);
