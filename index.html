@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Snowball Showdown</title>
+  <meta name="theme-color" content="#1d4e7a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="tags"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div id="turn-text">Get ready!</div>
+      <div id="timer"><div id="timer-fill"></div></div>
+    </div>
+    <div id="wind" class="hidden">
+      <div id="wind-arrow">⬆</div>
+      <div id="wind-label">Calm</div>
+    </div>
+    <div id="hint" class="hidden">Drag down to pull back · sideways to aim · release to throw</div>
+    <div id="power" class="hidden"><div id="power-fill"></div></div>
+    <div id="chat-feed"></div>
+    <button id="btn-chat" aria-label="Chat">💬</button>
+    <div id="chat-panel" class="hidden">
+      <div id="quick">
+        <button>Nice shot! 👏</button><button>Missed me! 😜</button><button>You're next! 🎯</button>
+        <button>Ouch! 🤕</button><button>😂</button><button>❄️❄️❄️</button>
+      </div>
+      <form id="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="80" placeholder="Write a message…" enterkeyhint="send">
+        <button type="submit" id="chat-send">Send</button>
+      </form>
+    </div>
+  </div>
+  <svg id="sling" class="hidden">
+    <line id="sling-band" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 8"></line>
+    <circle id="sling-anchor" r="8" fill="none" stroke="#fff" stroke-width="3"></circle>
+    <circle id="sling-ball" r="16" fill="#ffffff" stroke="#9cc3e6" stroke-width="3"></circle>
+  </svg>
+  <div id="countdown" class="hidden">3</div>
+  <div id="toast"></div>
+
+  <!-- Home -->
+  <section id="home" class="screen">
+    <div class="card">
+      <div class="logo">❄️</div>
+      <h1>Snowball Showdown</h1>
+      <p class="sub">2–6 player turn-based snowball fight. 3 hits and you're out!</p>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="14" autocomplete="nickname" placeholder="e.g. Tuomas">
+      <div id="join-box" class="hidden">
+        <button id="btn-join" class="primary">Join game <b id="join-code"></b></button>
+        <div class="or">or</div>
+      </div>
+      <button id="btn-create" class="primary">Create new game</button>
+      <div id="home-status" class="status"></div>
+      <div id="home-error" class="error"></div>
+    </div>
+  </section>
+
+  <!-- Lobby -->
+  <section id="lobby" class="screen hidden">
+    <div class="card">
+      <div class="room">Game code <b id="room-code">----</b></div>
+      <div class="share-row">
+        <button id="btn-whatsapp" class="wa">Invite via WhatsApp</button>
+        <button id="btn-share" class="secondary small">Share…</button>
+        <button id="btn-copy" class="secondary small">Copy link</button>
+      </div>
+      <div id="size-box">
+        <h2>Number of players</h2>
+        <div id="size-picker"></div>
+        <p id="size-info" class="status"></p>
+      </div>
+      <h2>Players</h2>
+      <ul id="player-list"></ul>
+      <h2>Your shirt colour</h2>
+      <div id="palette"></div>
+      <p id="lobby-status" class="status"></p>
+      <p class="tip">Tip: after sharing the link, come back to this screen so friends can join.</p>
+    </div>
+  </section>
+
+  <!-- Game over / connection lost -->
+  <section id="over" class="screen hidden">
+    <div class="card">
+      <h1 id="over-title">Game over</h1>
+      <p id="over-sub" class="sub"></p>
+      <button id="btn-again" class="primary hidden">Play again</button>
+      <p id="over-wait" class="status hidden">Waiting for the host to start a new round…</p>
+      <button id="btn-home" class="secondary hidden">Back to start</button>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
