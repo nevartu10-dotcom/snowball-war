@@ -188,6 +188,8 @@ function renderLobby() {
   (needReady ? $('#ready-palette') : $('#shirt-section')).appendChild(pal);
   $('.share-row').classList.toggle('hidden', !S.isHost);   // only the host sends invites
   $('#lobby .tip').classList.toggle('hidden', !S.isHost);
+  // Open the instructions automatically for invitees the first time they see the lobby
+  if (!S.isHost && !renderLobby.howOpened) { renderLobby.howOpened = true; $('#howto').open = true; }
   $('#ready-done').classList.toggle('hidden', !(me && me.ready && !S.isHost && S.phase === 'lobby'));
   if (needReady && !$('#lobby-name').dataset.filled) {
     $('#lobby-name').value = me.name || localStorage.getItem('sb-name') || '';

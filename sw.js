@@ -1,5 +1,5 @@
 // Network-first for the game files (so updates arrive), cache-first for the libraries.
-const CACHE = 'snowball-v6';
+const CACHE = 'snowball-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.json', 'js/main.js', 'js/i18n.js', 'js/sound.js', 'js/net.js', 'js/server.js', 'js/physics.js', 'js/scene.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

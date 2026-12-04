@@ -120,3 +120,9 @@ button:disabled { opacity: .5; }
 /* Sound on/off */
 #btn-sound { position: absolute; left: 14px; top: calc(max(10px, env(safe-area-inset-top)) + 172px); width: 44px; height: 44px; padding: 0;
   border-radius: 50%; font-size: 20px; background: rgba(255,255,255,.85); pointer-events: auto; }
+
+/* How to play */
+#howto { margin-top: 16px; text-align: left; background: #f1f6fb; border-radius: 14px; padding: 10px 14px; }
+#howto summary { cursor: pointer; font-weight: 800; color: #1d4e7a; font-size: 16px; list-style-position: inside; }
+#howto ol { margin: 10px 0 4px; padding-left: 20px; color: #2d4c68; font-size: 14px; line-height: 1.45; }
+#howto li { margin-bottom: 6px; }
