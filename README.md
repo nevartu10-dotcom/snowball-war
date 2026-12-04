@@ -25,6 +25,8 @@ Open `.../index.html?local=1` in one tab and create a game. Open the invite link
 
 ## Tech
 - Texts live in `js/i18n.js`. To add a language, copy the `en` block and translate it.
-- Three.js (3D) and PeerJS (WebRTC phone-to-phone) are loaded from cdn.jsdelivr.net.
-- The host's phone acts as the referee; the others connect directly to it.
-- No own server needed. PeerJS's free public server is used only to find the host.
+- Three.js (3D) and MQTT.js are loaded from cdn.jsdelivr.net.
+- Players talk through a free public MQTT broker (EMQX, with HiveMQ and Mosquitto as fallbacks)
+  over secure WebSocket, so it works on mobile data and any Wi-Fi. No own server needed.
+- The host's phone acts as the referee. Anyone who knows a game code could in theory
+  listen in, so don't put private information in the chat.

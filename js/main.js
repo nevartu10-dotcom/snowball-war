@@ -9,6 +9,7 @@ const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const LOCAL = params.get('local') === '1';
 const ROOM = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+const BROKER = Math.max(0, parseInt(params.get('b') || '0', 10) || 0); // which game server the host uses
 
 // Stable id per device (per tab in local test mode so tabs differ)
 const idStore = LOCAL ? sessionStorage : localStorage;
@@ -74,7 +75,7 @@ $('#btn-create').onclick = async () => {
       try { net = await createHost(code, LOCAL); } catch (e) { if (!e.taken) throw e; }
     }
     if (!net) throw Object.assign(new Error('errCreate'), { code: 'errCreate' });
-    S.isHost = true; S.code = code; S.hostId = myId;
+    S.isHost = true; S.code = code; S.hostId = myId; S.broker = net.broker || 0;
     S.server = new Server(net, myId, onMessage);
     history.replaceState(null, '', buildLink(code, false));
     send({ t: 'join', id: myId, name });
@@ -86,7 +87,8 @@ $('#btn-join').onclick = async () => {
   const name = getName(); if (!name) return;
   setBusy(true, t('joining', { code: ROOM }));
   try {
-    const conn = await joinGame(ROOM, LOCAL);
+    const conn = await joinGame(ROOM, LOCAL, BROKER);
+    S.broker = BROKER;
     S.conn = conn; S.code = ROOM; S.lastHostMsg = Date.now();
     conn.onData(m => { S.lastHostMsg = Date.now(); onMessage(m); });
     conn.onClose(() => hostLost());
@@ -123,6 +125,7 @@ function buildLink(code, absolute = true) {
   u.search = '';
   u.hash = '';
   u.searchParams.set('room', code);
+  if (S.broker) u.searchParams.set('b', S.broker);
   if (LOCAL) u.searchParams.set('local', '1');
   return absolute ? u.toString() : u.pathname + u.search;
 }

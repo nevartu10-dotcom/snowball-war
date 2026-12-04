@@ -1,134 +1,154 @@
-// Networking: PeerJS (WebRTC, works across phones) or a local BroadcastChannel
-// transport (?local=1) for testing with several tabs on one computer.
+// Networking. All players of a game talk through one "room channel":
+//  - online: a topic on a public MQTT broker over secure WebSocket (works on mobile data,
+//    behind any router, no peer-to-peer connection needed)
+//  - ?local=1: a BroadcastChannel, for testing with several tabs on one computer.
+// The host is the referee; guests only talk to the host.
 
-const PEER_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-const PREFIX = 'snowball-showdown-v1-';
+const MQTT_URL = 'https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js';
+export const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://test.mosquitto.org:8081/mqtt',
+];
+const TOPIC = 'snowball-showdown/v2/room/';
 
 // Errors carry a translation key; the UI turns them into text.
 function codeErr(code, vars = {}) { return Object.assign(new Error(code), { code, vars }); }
 
-function loadPeerLib() {
-  if (window.Peer) return Promise.resolve();
+function loadMqtt() {
+  if (window.mqtt) return Promise.resolve();
   return new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = PEER_URL;
-    s.onload = res;
+    s.src = MQTT_URL;
+    s.onload = () => (window.mqtt ? res() : rej(codeErr('errLib')));
     s.onerror = () => rej(codeErr('errLib'));
     document.head.appendChild(s);
   });
 }
 
-function wrapPeerConn(c) {
-  return {
-    send(m) { if (c.open) { try { c.send(m); } catch (e) { /* ignore */ } } },
-    onData(f) { c.on('data', f); },
-    onClose(f) { c.on('close', f); c.on('error', f); },
-    close() { try { c.close(); } catch (e) { /* ignore */ } },
-  };
-}
-
-// ---------- PeerJS ----------
-async function peerHost(code) {
-  await loadPeerLib();
+// ---------- buses ----------
+function mqttBus(brokerIdx, code) {
   return new Promise((res, rej) => {
-    const peer = new window.Peer(PREFIX + code, { debug: 0 });
-    let opened = false;
-    const listeners = [];
-    peer.on('open', () => {
-      opened = true;
-      res({
-        onConnection(f) { listeners.push(f); },
-        close() { peer.destroy(); },
+    const topic = TOPIC + code;
+    const client = window.mqtt.connect(BROKERS[brokerIdx], {
+      clientId: 'sb_' + Math.random().toString(36).slice(2, 12),
+      clean: true, keepalive: 30, connectTimeout: 7000, reconnectPeriod: 2000,
+    });
+    const bus = { onmessage: null, post(o) { client.publish(topic, JSON.stringify(o), { qos: 0 }); }, close() { client.end(true); } };
+    let first = true;
+    const timer = setTimeout(() => { if (first) { first = false; client.end(true); rej(codeErr('errServer')); } }, 8000);
+    client.on('connect', () => {
+      client.subscribe(topic, { qos: 0 }, err => {
+        if (!first) return;
+        first = false; clearTimeout(timer);
+        if (err) { client.end(true); rej(codeErr('errServer')); } else res(bus);
       });
     });
-    peer.on('connection', c => {
-      c.on('open', () => listeners.forEach(f => f(wrapPeerConn(c))));
+    client.on('message', (_t, payload) => {
+      let o; try { o = JSON.parse(payload.toString()); } catch (e) { return; }
+      bus.onmessage && bus.onmessage(o);
     });
-    // Phone went to background / network blip: re-register with the signalling server.
-    peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 1000); });
-    peer.on('error', e => {
-      if (!opened) rej(e.type === 'unavailable-id' ? Object.assign(new Error('code taken'), { taken: true }) : e);
-    });
+    client.on('error', () => { /* mqtt.js keeps reconnecting by itself */ });
   });
 }
 
-async function peerJoin(code) {
-  await loadPeerLib();
-  const deadline = Date.now() + 25000; // host may be briefly away (e.g. sharing in WhatsApp)
-  return new Promise((res, rej) => {
-    const peer = new window.Peer({ debug: 0 });
-    let done = false;
-    const attempt = () => {
-      if (done) return;
-      const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      c.on('open', () => {
-        if (done) return;
-        done = true;
-        const w = wrapPeerConn(c);
-        w.close = () => { try { c.close(); peer.destroy(); } catch (e) {} };
-        res(w);
-      });
-    };
-    peer.on('open', attempt);
-    peer.on('error', e => {
-      if (done) return;
-      if (e.type === 'peer-unavailable' && Date.now() < deadline) { setTimeout(attempt, 2000); return; }
-      done = true;
-      peer.destroy();
-      rej(e.type === 'peer-unavailable' ? codeErr('errNotFound') : codeErr('errConn', { type: e.type }));
-    });
-    setTimeout(() => { if (!done) { done = true; peer.destroy(); rej(codeErr('errReach')); } }, 30000);
-  });
-}
-
-// ---------- Local (BroadcastChannel) ----------
-function localHost(code) {
+function localBus(code) {
   const ch = new BroadcastChannel('snowball-local-' + code);
+  const bus = { onmessage: null, post(o) { ch.postMessage(o); }, close() { ch.close(); } };
+  ch.onmessage = ({ data }) => bus.onmessage && bus.onmessage(data);
+  return Promise.resolve(bus);
+}
+
+// ---------- host / guest on top of a bus ----------
+function hostOn(bus) {
   const conns = new Map();
   const listeners = [];
-  ch.onmessage = ({ data }) => {
-    if (data.to !== 'host') return;
-    if (data.k === 'hello') {
-      const c = makeLocalConn(ch, 'host', data.from);
-      conns.set(data.from, c);
-      ch.postMessage({ k: 'welcome', from: 'host', to: data.from });
-      listeners.forEach(f => f(c.api));
-    } else if (data.k === 'data') conns.get(data.from)?.emitData(data.m);
-    else if (data.k === 'bye') { conns.get(data.from)?.emitClose(); conns.delete(data.from); }
-  };
-  return Promise.resolve({ onConnection(f) { listeners.push(f); }, close() { ch.close(); } });
-}
-
-function localJoin(code) {
-  const ch = new BroadcastChannel('snowball-local-' + code);
-  const me = 'g' + Math.random().toString(36).slice(2, 9);
   return new Promise((res, rej) => {
-    let c = null;
-    ch.onmessage = ({ data }) => {
-      if (data.to !== me) return;
-      if (data.k === 'welcome' && !c) { c = makeLocalConn(ch, me, 'host'); res(c.api); }
-      else if (data.k === 'data') c?.emitData(data.m);
-      else if (data.k === 'bye') c?.emitClose();
+    let claimed = false;
+    bus.onmessage = d => {
+      if (d.k === 'probe' && claimed) { bus.post({ k: 'taken', to: d.from }); return; }
+      if (d.k === 'taken' && d.to === 'host-probe' && !claimed) { claimed = true; rej(Object.assign(new Error('taken'), { taken: true })); return; }
+      if (d.to !== 'host') return;
+      if (d.k === 'hello') {
+        if (!conns.has(d.from)) {
+          const c = makeConn(bus, 'host', d.from, () => conns.delete(d.from));
+          conns.set(d.from, c);
+          listeners.forEach(f => f(c.api));
+        }
+        bus.post({ k: 'welcome', from: 'host', to: d.from });   // also answers repeated hellos
+      } else if (d.k === 'data') conns.get(d.from)?.emitData(d.m);
+      else if (d.k === 'bye') conns.get(d.from)?.emitClose();
     };
-    ch.postMessage({ k: 'hello', from: me, to: 'host' });
-    setTimeout(() => { if (!c) rej(codeErr('errNotFound')); }, 3000);
+    // Make sure nobody else is hosting this code right now.
+    bus.post({ k: 'probe', from: 'host-probe' });
+    setTimeout(() => {
+      if (claimed) return;
+      claimed = true;
+      res({ onConnection(f) { listeners.push(f); }, close() { bus.close(); } });
+    }, 900);
   });
 }
 
-function makeLocalConn(ch, from, to) {
-  const dataL = [], closeL = [];
-  let closed = false;
-  return {
-    emitData(m) { dataL.forEach(f => f(m)); },
-    emitClose() { if (!closed) { closed = true; closeL.forEach(f => f()); } },
-    api: {
-      send(m) { if (!closed) ch.postMessage({ k: 'data', from, to, m }); },
-      onData(f) { dataL.push(f); },
-      onClose(f) { closeL.push(f); },
-      close() { if (!closed) { closed = true; ch.postMessage({ k: 'bye', from, to }); } },
-    },
-  };
+function joinOn(bus) {
+  const me = 'g' + Math.random().toString(36).slice(2, 10);
+  return new Promise((res, rej) => {
+    let c = null;
+    bus.onmessage = d => {
+      if (d.to !== me) return;
+      if (d.k === 'welcome' && !c) { c = makeConn(bus, me, 'host'); res(c.api); }
+      else if (d.k === 'data') c?.emitData(d.m);
+      else if (d.k === 'bye') c?.emitClose();
+    };
+    // Keep knocking for a while: the host may be in WhatsApp sharing the link.
+    const start = Date.now();
+    const knock = () => {
+      if (c) return;
+      if (Date.now() - start > 30000) { bus.close(); rej(codeErr('errNotFound')); return; }
+      bus.post({ k: 'hello', from: me, to: 'host' });
+      setTimeout(knock, 2000);
+    };
+    knock();
+  });
 }
 
-export function createHost(code, local) { return local ? localHost(code) : peerHost(code); }
-export function joinGame(code, local) { return local ? localJoin(code) : peerJoin(code); }
+function makeConn(bus, from, to, onGone) {
+  const dataL = [], closeL = [];
+  let closed = false;
+  const self = {
+    emitData(m) { if (!closed) dataL.forEach(f => f(m)); },
+    emitClose() { if (!closed) { closed = true; onGone && onGone(); closeL.forEach(f => f()); } },
+    api: {
+      send(m) { if (!closed) bus.post({ k: 'data', from, to, m }); },
+      onData(f) { dataL.push(f); },
+      onClose(f) { closeL.push(f); },
+      close() {
+        if (closed) return;
+        closed = true; onGone && onGone();
+        bus.post({ k: 'bye', from, to });
+        if (from !== 'host') setTimeout(() => bus.close(), 300);
+      },
+    },
+  };
+  return self;
+}
+
+// Host: try brokers in order and report which one is used (it goes into the invite link).
+export async function createHost(code, local) {
+  if (local) { const h = await hostOn(await localBus(code)); h.broker = 0; return h; }
+  await loadMqtt();
+  let lastErr = codeErr('errServer');
+  for (let i = 0; i < BROKERS.length; i++) {
+    let bus;
+    try { bus = await mqttBus(i, code); } catch (e) { lastErr = e; continue; }
+    try { const h = await hostOn(bus); h.broker = i; return h; }
+    catch (e) { bus.close(); throw e; }       // code taken -> caller picks a new code
+  }
+  throw lastErr;
+}
+
+export async function joinGame(code, local, brokerIdx = 0) {
+  if (local) return joinOn(await localBus(code));
+  await loadMqtt();
+  const i = BROKERS[brokerIdx] ? brokerIdx : 0;
+  return joinOn(await mqttBus(i, code));
+}
