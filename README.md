@@ -11,13 +11,16 @@ then open `https://nevartu10-dotcom.github.io/snowball-war/` on your phone.
   Finnish phones start in Finnish). Each player sees the game in their own language.
 - Type your name and tap **Create new game**, then tap **Invite via WhatsApp**.
 - Come back to the game after sharing so your friends can connect.
-- The host chooses the number of players (2–6). Everyone picks a shirt colour.
-  The game starts automatically when that many players have joined.
+- The host chooses the number of players (2–6).
+- Invited friends open the link, tap **Join**, then write their name, pick a shirt colour and press
+  **Ready – join the game!** The game starts when the lobby is full and everyone is ready.
 - On your turn, drag **down** to pull the slingshot back (more = stronger) and **sideways** to aim
   (pull left → throw right, like a real slingshot). Release to throw. Watch the wind!
 - 15 seconds per turn. 3 hits and you're out. The last player standing wins.
 - Tap 💬 during the battle to send a quick message or type your own. It shows in the chat feed
   and as a speech bubble above your character for everyone.
+
+- Sound effects for throws, misses, hits, knock-outs and the winner. Tap 🔊 to mute.
 
 ## Testing on one computer
 Open `.../index.html?local=1` in one tab and create a game. Open the invite link

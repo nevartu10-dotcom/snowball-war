@@ -53,7 +53,12 @@ export class Server {
     for (const [, c] of this.conns) c.send(m);
     queueMicrotask(() => this.deliverLocal(m));
   }
-  pub() { return this.players.map(({ id, name, color, slot, hits, alive, connected }) => ({ id, name, color, slot, hits, alive, connected })); }
+  pub() { return this.players.map(({ id, name, color, slot, hits, alive, connected, ready }) => ({ id, name, color, slot, hits, alive, connected, ready })); }
+
+  // Start only when the lobby is full and every invitee has pressed "Ready".
+  checkStart() {
+    if (this.phase === 'lobby' && this.players.length === this.maxPlayers && this.players.every(p => p.ready)) this.startCountdown();
+  }
 
   heartbeat() {
     const now = Date.now();
@@ -84,7 +89,17 @@ export class Server {
         if (!(n >= MIN_PLAYERS && n <= MAX_PLAYERS) || n < this.players.length) return;
         this.maxPlayers = n;
         this.broadcastLobby();
-        if (this.players.length === this.maxPlayers) this.startCountdown();
+        this.checkStart();
+        return;
+      }
+      case 'ready': {
+        const p = this.players.find(x => x.id === pid);
+        const name = String(m.name || '').trim().slice(0, 14);
+        if (!p || this.phase !== 'lobby' || !name) return;
+        p.name = name;
+        p.ready = true;
+        this.broadcastLobby();
+        this.checkStart();
         return;
       }
       case 'chat': {
@@ -104,11 +119,11 @@ export class Server {
   }
 
   onJoin(pid, m) {
-    const name = String(m.name || 'Player').trim().slice(0, 14) || 'Player';
+    const name = String(m.name || '').trim().slice(0, 14);
     const existing = this.players.find(p => p.id === pid);
     if (existing) {                       // reconnect
       existing.connected = true;
-      existing.name = name;
+      if (name && !existing.ready) existing.name = name;
       if (this.phase === 'game' || this.phase === 'over') {
         this.sendTo(pid, { t: 'sync', players: this.pub(), phase: this.phase, turn: this.turnPub(), winner: this.winner ?? null });
         this.broadcast({ t: 'players', players: this.pub() });
@@ -118,9 +133,10 @@ export class Server {
     if (this.players.length >= this.maxPlayers) return this.reject(pid, { code: 'errFull', n: this.maxPlayers });
     if (this.phase !== 'lobby') return this.reject(pid, { code: 'errStarted' });
     const color = COLORS.find(c => !this.players.some(p => p.color === c));
-    this.players.push({ id: pid, name, color, slot: -1, hits: 0, alive: true, connected: true });
+    // The host is ready straight away; invitees first pick a name and colour, then press Ready.
+    this.players.push({ id: pid, name, color, slot: -1, hits: 0, alive: true, connected: true, ready: pid === this.hostId });
     this.broadcastLobby();
-    if (this.players.length === this.maxPlayers) this.startCountdown();
+    this.checkStart();
   }
 
   reject(pid, err) {
@@ -223,6 +239,6 @@ export class Server {
     this.phase = 'lobby';
     this.turn = null;
     this.broadcastLobby();
-    if (this.players.length === this.maxPlayers) this.startCountdown();
+    this.checkStart();
   }
 }

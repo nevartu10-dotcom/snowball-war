@@ -41,6 +41,10 @@ const STR = {
     blocked: 'Blocked by snow!', missed: 'Missed!',
     youWin: '🏆 You win!', wins: '🏆 {name} wins!', winSub: 'Last one standing in the snowball fight.',
     you: 'You', player: 'Player', out: 'OUT', away: ' (away)',
+    invited: 'You are invited to game {code} ❄️',
+    readyBtn: 'Ready – join the game!', readyDone: 'You\'re in! Waiting for the others…',
+    choosing: 'choosing…', newPlayer: 'New player',
+    readyStatus: '{r}/{max} players ready — the game starts when all {max} have joined and are ready.',
   },
   fi: {
     language: 'Kieli',
@@ -83,6 +87,10 @@ const STR = {
     blocked: 'Lumi pysäytti!', missed: 'Ohi!',
     youWin: '🏆 Voitit!', wins: '🏆 {name} voitti!', winSub: 'Viimeinen pystyssä lumisodassa.',
     you: 'Sinä', player: 'Pelaaja', out: 'ULKONA', away: ' (poissa)',
+    invited: 'Sinut on kutsuttu peliin {code} ❄️',
+    readyBtn: 'Valmis – liity peliin!', readyDone: 'Olet mukana! Odotetaan muita…',
+    choosing: 'valitsee…', newPlayer: 'Uusi pelaaja',
+    readyStatus: '{r}/{max} pelaajaa valmiina – peli alkaa, kun kaikki {max} ovat liittyneet ja valmiina.',
   },
 };
 export const LANGS = [{ code: 'en', label: 'English', flag: '🇬🇧' }, { code: 'fi', label: 'Suomi', flag: '🇫🇮' }];

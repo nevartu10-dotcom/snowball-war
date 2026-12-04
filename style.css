@@ -32,7 +32,7 @@ button:disabled { opacity: .5; }
 #player-list { list-style: none; padding: 0; margin: 0; text-align: left; }
 #player-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #f1f6fb; margin-bottom: 6px; font-weight: 600; }
 #player-list li.empty { color: #9db2c4; font-weight: 400; font-style: italic; }
-#player-list em { margin-left: auto; font-size: 12px; color: #7d97ad; font-style: normal; }
+
 .shirt { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); flex: none; }
 #palette { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .swatch { width: 42px; height: 42px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #d5e3ef; }
@@ -104,3 +104,19 @@ button:disabled { opacity: .5; }
 #lang-row { display: flex; gap: 8px; justify-content: center; margin-bottom: 6px; }
 .lang-btn { width: auto; padding: 8px 14px; font-size: 15px; font-weight: 600; background: #eef4fa; color: #4a6b88; border: 2px solid transparent; }
 .lang-btn.on { background: #fff; color: #12324f; border-color: #1e88e5; }
+
+/* Invitee: name + Ready */
+.invited { font-size: 16px; font-weight: 700; color: #1d4e7a; background: #e3eef8; border-radius: 12px; padding: 10px; margin: 0 0 14px; }
+#ready-box { margin: 4px 0 8px; text-align: left; }
+#ready-box h2 { text-align: center; }
+#btn-ready { margin-top: 16px; }
+#ready-box input { margin-bottom: 10px; }
+#btn-ready { font-size: 19px; padding: 16px; background: #43a047; }
+.ready-done { margin: 16px 0 0; font-weight: 700; color: #2e7d32; }
+#player-list .badge { margin-left: auto; font-size: 12px; font-style: normal; color: #7d97ad; }
+#player-list .badge.ok { color: #2e7d32; font-weight: 800; }
+#player-list .badge.wait { color: #ef8f00; }
+
+/* Sound on/off */
+#btn-sound { position: absolute; left: 14px; top: calc(max(10px, env(safe-area-inset-top)) + 172px); width: 44px; height: 44px; padding: 0;
+  border-radius: 50%; font-size: 20px; background: rgba(255,255,255,.85); pointer-events: auto; }

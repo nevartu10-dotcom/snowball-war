@@ -3,6 +3,7 @@ import { Server, COLORS, MIN_PLAYERS, MAX_PLAYERS, DEFAULT_PLAYERS, TURN_SECS } 
 import { MAX_OFF } from './physics.js';
 import { World } from './scene.js';
 import { t, setLang, applyStatic } from './i18n.js';
+import * as SFX from './sound.js';
 const tr = t; // alias for places where `t` is a local variable
 
 const $ = (s) => document.querySelector(s);
@@ -53,10 +54,15 @@ function setBusy(b, label) {
 const nameInput = $('#name');
 nameInput.value = localStorage.getItem('sb-name') || '';
 if (ROOM) {
+  // Invite link: no name needed here, the invitee picks name + colour in the lobby.
   $('#join-box').classList.remove('hidden');
   $('#join-code').textContent = ROOM;
-  $('#btn-create').classList.add('secondary');
+  $('#btn-create').classList.add('hidden');
+  $('#join-box .or').classList.add('hidden');
+  $('#name-box').classList.add('hidden');
+  $('#invited').classList.remove('hidden');
 }
+function showInvited() { $('#invited').textContent = t('invited', { code: ROOM }); }
 function getName() {
   const n = nameInput.value.trim().slice(0, 14);
   if (!n) { nameInput.focus(); $('#home-error').textContent = t('nameFirst'); return null; }
@@ -84,7 +90,7 @@ $('#btn-create').onclick = async () => {
 };
 
 $('#btn-join').onclick = async () => {
-  const name = getName(); if (!name) return;
+  const name = (localStorage.getItem('sb-name') || '').slice(0, 14);
   setBusy(true, t('joining', { code: ROOM }));
   try {
     const conn = await joinGame(ROOM, LOCAL, BROKER);
@@ -145,9 +151,13 @@ function renderLobby() {
     const li = document.createElement('li');
     if (p) {
       const sw = document.createElement('span'); sw.className = 'shirt'; sw.style.background = p.color;
-      const nm = document.createElement('span'); nm.textContent = p.name + (p.id === myId ? t('youTag') : '');
-      li.append(sw, nm);
-      if (p.id === S.hostId) { const h = document.createElement('em'); h.textContent = t('host'); li.append(h); }
+      const nm = document.createElement('span'); nm.textContent = (p.ready && p.name ? p.name : (p.name || t('newPlayer'))) + (p.id === myId ? t('youTag') : '');
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      if (p.id === S.hostId) badge.textContent = t('host');
+      else if (p.ready) { badge.textContent = '✓'; badge.classList.add('ok'); }
+      else { badge.textContent = t('choosing'); badge.classList.add('wait'); }
+      li.append(sw, nm, badge);
     } else { li.className = 'empty'; li.textContent = t('waitingPlayer'); }
     list.append(li);
   }
@@ -166,9 +176,23 @@ function renderLobby() {
     pal.append(b);
   }
   const n = S.players.length;
+  const r = S.players.filter(p => p.ready).length;
   $('#lobby-status').textContent = S.phase === 'countdown'
     ? t('starting')
-    : t('joinedStatus', { n, max: S.maxPlayers });
+    : t('readyStatus', { r, max: S.maxPlayers });
+
+  // Invitee: name + Ready button until they have pressed it
+  const needReady = !!me && !me.ready && S.phase === 'lobby';
+  $('#ready-box').classList.toggle('hidden', !needReady);
+  $('#shirt-section').classList.toggle('hidden', needReady);
+  (needReady ? $('#ready-palette') : $('#shirt-section')).appendChild(pal);
+  $('.share-row').classList.toggle('hidden', !S.isHost);   // only the host sends invites
+  $('#lobby .tip').classList.toggle('hidden', !S.isHost);
+  $('#ready-done').classList.toggle('hidden', !(me && me.ready && !S.isHost && S.phase === 'lobby'));
+  if (needReady && !$('#lobby-name').dataset.filled) {
+    $('#lobby-name').value = me.name || localStorage.getItem('sb-name') || '';
+    $('#lobby-name').dataset.filled = '1';
+  }
 
   // Player count: host picks 2–6, others just see it
   const picker = $('#size-picker');
@@ -188,6 +212,16 @@ function renderLobby() {
     ? (n > MIN_PLAYERS ? t('sizeMin', { n }) : t('sizeChoose'))
     : t('sizeGuest', { n: S.maxPlayers });
 }
+
+$('#btn-ready').onclick = () => {
+  const name = $('#lobby-name').value.trim().slice(0, 14);
+  if (!name) { $('#ready-error').textContent = t('nameFirst'); $('#lobby-name').focus(); return; }
+  $('#ready-error').textContent = '';
+  localStorage.setItem('sb-name', name);
+  $('#lobby-name').blur();
+  send({ t: 'ready', name });
+};
+$('#lobby-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-ready').click(); });
 
 const inviteText = () => `${t('inviteText', { code: S.code })}: ${buildLink(S.code)}`;
 $('#btn-whatsapp').onclick = () => {
@@ -305,7 +339,7 @@ function onTurn(m) {
   $('#wind-label').textContent = t(strength < 0.6 ? 'calm' : strength < 1.6 ? 'light' : strength < 2.4 ? 'windy' : 'strong');
   $('#wind-arrow').style.opacity = strength < 0.3 ? 0.25 : 1;
   $('#wind-arrow').style.setProperty('--len', (0.6 + strength / 3 * 0.6).toFixed(2));
-  if (navigator.vibrate && mine) navigator.vibrate(80);
+  if (mine) { SFX.playYourTurn(); if (navigator.vibrate) navigator.vibrate(80); }
 }
 
 function endTurnUI() {
@@ -323,14 +357,17 @@ function onThrow(m) {
   $('#turn-text').textContent = t('throws', { name: thrower?.name || t('player') });
   world.setAim(m.id, m.off, m.power, false);
   setTimeout(() => {
+    SFX.playThrow();
     world.playThrow(m.id, m.path, m.hit, m.kind, () => {
       m.players.forEach(p => world.updatePlayer(p));
       if (m.hit) {
+        SFX.playHit();
+        if (!m.players.find(p => p.id === m.hit)?.alive) SFX.playOut();
         const t = m.players.find(p => p.id === m.hit);
         const me = t.id === myId;
         toast(tr(!t.alive ? (me ? 'youOut' : 'otherOut') : (me ? 'youHit' : 'otherHit'), { name: t.name }));
         if (t.id === myId && navigator.vibrate) navigator.vibrate([60, 40, 120]);
-      } else toast(tr(m.kind === 'obstacle' ? 'blocked' : 'missed'), 1500);
+      } else { SFX.playMiss(); toast(tr(m.kind === 'obstacle' ? 'blocked' : 'missed'), 1500); }
     });
   }, 180);
 }
@@ -343,6 +380,7 @@ function showOver(winnerId) {
     if (S.phase !== 'over') return;
     $('#hud').classList.add('hidden');
     world?.overview();
+    SFX.playWin();
     $('#over-title').textContent = w ? (w.id === myId ? t('youWin') : t('wins', { name: w.name })) : t('gameOver');
     $('#over-sub').textContent = w ? t('winSub') : '';
     $('#btn-again').classList.toggle('hidden', !S.isHost);
@@ -471,9 +509,15 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+// ---------- sound on/off ----------
+function soundIcon() { $('#btn-sound').textContent = SFX.isMuted() ? '🔇' : '🔊'; }
+$('#btn-sound').onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); soundIcon(); };
+soundIcon();
+
 // ---------- language ----------
-document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => { setLang(b.dataset.lang); $('#home-error').textContent = ''; }; });
+document.querySelectorAll('.lang-btn').forEach(b => { b.onclick = () => { setLang(b.dataset.lang); $('#home-error').textContent = ''; if (ROOM) showInvited(); }; });
 applyStatic();
+if (ROOM) showInvited();
 
 show('home');
 if (ROOM) $('#btn-join').focus();
